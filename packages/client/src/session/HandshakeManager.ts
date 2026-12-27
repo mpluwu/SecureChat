@@ -71,7 +71,7 @@ export interface HandshakeManagerOptions {
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 type AttemptState =
-  | { role: "initiator"; peerId: string; state: InitiatorState }
+  | { role: "initiator"; peerId: string; state: InitiatorState; init: ClientToServer }
   | { role: "responder"; peerId: string; state: ResponderState };
 
 type Attempt = AttemptState & { timer: ReturnType<typeof setTimeout> };
@@ -194,8 +194,9 @@ export class HandshakeManager {
     if (this.attempts.get(conversationId)?.role === "responder") return false;
     try {
       const { state, message } = startHandshake(this.context(conversationId), peerId);
-      this.begin(conversationId, { role: "initiator", peerId, state });
-      this.opts.send({ type: "handshake_init", conversationId, payload: initToWire(message) });
+      const init: ClientToServer = { type: "handshake_init", conversationId, payload: initToWire(message) };
+      this.begin(conversationId, { role: "initiator", peerId, state, init });
+      this.opts.send(init);
       return true;
     } catch (err) {
       this.report(conversationId, peerId, err);
@@ -238,9 +239,13 @@ export class HandshakeManager {
     const sessionHex = toHex(message.sessionId);
     if (this.answeredSessions.has(sessionHex)) return; // stale
 
-    // Both users started at the same time: the attempt of the smaller user id wins on both sides.
+    // Both users have started: the attempt of the smaller user id wins on both sides. Message 1 is
+    // sent again, because the peer may have refused it earlier (it had not verified us yet).
     const active = this.attempts.get(conversationId);
-    if (active?.role === "initiator" && this.opts.selfId < from) return;
+    if (active?.role === "initiator" && this.opts.selfId < from) {
+      this.opts.send(active.init);
+      return;
+    }
 
     try {
       const { state, message: reply } = handleInit(this.context(conversationId), from, message);

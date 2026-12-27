@@ -265,6 +265,22 @@ describe("unfinished handshakes do not block the conversation", () => {
     expect([...codes(alice), ...codes(bob)]).toEqual([]);
   });
 
+  it("works if the peer verifies only after the first message 1 and then starts too", async () => {
+    const server = new FakeServer();
+    const alice = await client(server, "alice");
+    const bob = await client(server, "bob");
+    await verify(alice, bob);
+    await alice.sessions.startSession(CONV, "bob");
+    await server.run();
+    expect(codes(bob)).toEqual(["not-verified"]);
+
+    await verify(bob, alice);
+    await bob.sessions.startSession(CONV, "alice");
+    await server.run();
+    expect([status(alice), status(bob)]).toEqual(["established", "established"]);
+    expect(await send(alice, bob, "works")).toBe("works");
+  });
+
   it("a replayed message 1 does not disturb the established session", async () => {
     const { server, alice, bob } = await setup();
     await alice.sessions.startSession(CONV, "bob");
