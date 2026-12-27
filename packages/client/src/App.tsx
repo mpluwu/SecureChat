@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { toHex } from "@securechat/crypto-core";
 import { ApiError, fetchIdentityKey, logout, publishIdentityKey } from "./api/client.ts";
 import { Login } from "./pages/Login.tsx";
 import { Register } from "./pages/Register.tsx";
 import { Users } from "./pages/Users.tsx";
 import { Chat } from "./pages/Chat.tsx";
-import { SessionManager } from "./session/SessionManager.ts";
+import { Fingerprint } from "./components/Fingerprint.tsx";
+import { ChatService } from "./session/ChatService.ts";
 import { createSecureChatSocket, type SecureChatSocket } from "./ws/socket.ts";
 
 // Minimal screen switching – no router needed for 4 screens.
@@ -19,14 +21,16 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [, setSessionRevision] = useState(0);
   const socketRef = useRef<SecureChatSocket | null>(null);
-  const sessionsRef = useRef<SessionManager | null>(null);
+  const chatRef = useRef<ChatService | null>(null);
+  const fingerprintRef = useRef<HTMLDivElement | null>(null);
+  const [presenceRevision, setPresenceRevision] = useState(0);
 
   function disconnectClient(): void {
     const socket = socketRef.current;
-    const sessions = sessionsRef.current;
+    const chat = chatRef.current;
     socketRef.current = null;
-    sessionsRef.current = null;
-    sessions?.close();
+    chatRef.current = null;
+    chat?.close();
     socket?.close();
   }
 
@@ -38,7 +42,7 @@ export function App() {
     setNotice("Connecting securely…");
 
     const socket = createSecureChatSocket();
-    const sessions = new SessionManager({
+    const chat = new ChatService({
       selfId,
       send: (message) => socket.send(message),
       publishIdentityKey: async (publicKey) => {
@@ -49,9 +53,10 @@ export function App() {
       onWarning: (warning) => setNotice(`${warning.peerId}: ${warning.message}`),
     });
     socketRef.current = socket;
-    sessionsRef.current = sessions;
+    chatRef.current = chat;
     socket.onMessage((message) => {
-      sessions.handleServerMessage(message);
+      chat.sessions.handleServerMessage(message);
+      if (message.type === "presence") setPresenceRevision((revision) => revision + 1); // reload the user list
       if (message.type === "error") setNotice(message.message);
     });
     socket.socket.addEventListener("close", () => {
@@ -65,7 +70,7 @@ export function App() {
     try {
       await socket.waitUntilOpen();
       if (socketRef.current !== socket) return;
-      await sessions.publishKey();
+      await chat.sessions.publishKey();
       if (socketRef.current === socket) setNotice("");
     } catch (error) {
       if (socketRef.current !== socket) return;
@@ -87,7 +92,28 @@ export function App() {
 
   useEffect(() => () => disconnectClient(), []);
 
+  async function startSession(conversationId: string, peer: string): Promise<void> {
+    setNotice("");
+    try {
+      await chatRef.current?.startSession(conversationId, peer);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not start the secure session");
+    }
+  }
+
+  /** The user compared the fingerprints outside SecureChat and pressed Verify. */
+  function verifyPeer(peer: string, keyOnTheScreen: Uint8Array): void {
+    try {
+      chatRef.current?.sessions.markVerified(peer, keyOnTheScreen);
+      setNotice("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not verify the key");
+    }
+  }
+
   const authenticated = username !== undefined;
+  const chat = chatRef.current;
+  const peerKey = selectedConversation && chat?.sessions.peerPublicKey(selectedConversation.peer);
 
   return (
     <main style={{ fontFamily: "system-ui", maxWidth: 720, margin: "2rem auto" }}>
@@ -107,23 +133,43 @@ export function App() {
       {screen === "register" && <Register onAuthenticated={beginAuthenticatedSession} />}
       {screen === "users" && authenticated && (
         <Users
+          key={presenceRevision}
           onLogout={signOut}
           onSelectConversation={(id, peer) => {
             setSelectedConversation({ id, peer });
             setScreen("chat");
-            void sessionsRef.current?.loadPeer(peer).catch((error: unknown) => {
+            setNotice("");
+            void chatRef.current?.sessions.loadPeer(peer).catch((error: unknown) => {
               setNotice(error instanceof ApiError ? error.message : "Could not load peer identity key");
             });
           }}
         />
       )}
-      {screen === "chat" && authenticated && selectedConversation && (
+      {screen === "chat" && authenticated && selectedConversation && chat && (
         <section>
-          <h2>Conversation with {selectedConversation.peer}</h2>
-          <p>
-            Session: {sessionsRef.current?.sessionStatus(selectedConversation.id) ?? "none"}
-          </p>
-          <Chat />
+          <Chat
+            conversationId={selectedConversation.id}
+            currentUserId={username}
+            peerId={selectedConversation.peer}
+            sessionManager={chat}
+            onOpenVerify={() => fingerprintRef.current?.scrollIntoView({ behavior: "smooth" })}
+            onStartHandshake={() => void startSession(selectedConversation.id, selectedConversation.peer)}
+          />
+          <div ref={fingerprintRef}>
+            {peerKey ? (
+              <Fingerprint
+                key={toHex(peerKey)} // a new key resets the "I compared" checkbox
+                selfName={username}
+                selfPublicKey={chat.sessions.ownPublicKey}
+                peerName={selectedConversation.peer}
+                peerPublicKey={peerKey}
+                status={chat.sessions.peerStatus(selectedConversation.peer)}
+                onVerify={(key) => verifyPeer(selectedConversation.peer, key)}
+              />
+            ) : (
+              <p>{selectedConversation.peer} has no identity key yet. They have to log in first.</p>
+            )}
+          </div>
         </section>
       )}
       {notice && <p role="status">{notice}</p>}

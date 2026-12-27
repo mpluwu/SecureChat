@@ -8,12 +8,8 @@ import {
   useState,
 } from "react";
 
-/* ------------------------------------------------------------------ *
- * TODO: Replace these placeholder types & stubs with real imports:   *
- *   - VerifyBadge      from "../components/VerifyBadge"              *
- *   - KeyChangeWarning from "../components/KeyChangeWarning"         *
- *   - SessionManager   (and its real event/method signatures)        *
- * ------------------------------------------------------------------ */
+import { KeyChangeWarning } from "../components/KeyChangeWarning.tsx";
+import { VerifyBadge } from "../components/VerifyBadge.tsx";
 
 export type PeerKeyStatus = "unverified" | "verified" | "key-changed";
 
@@ -40,11 +36,7 @@ export interface DecryptionErrorEvent {
   messageNumber?: number;
 }
 
-/**
- * Minimal adapter interface around your real SessionManager.
- * Map your SessionManager's actual methods/events onto these inside the parent
- * or update the calls directly below.
- */
+/** What this page needs from the session layer. Implemented by session/ChatService.ts. */
 export interface ChatSessionAdapter {
   getHandshakeStatus(conversationId: string, peerId: string): HandshakeStatus;
   getPeerKeyStatus(peerId: string): PeerKeyStatus;
@@ -70,68 +62,6 @@ export interface ChatSessionAdapter {
     peerId: string,
     cb: (status: PeerKeyStatus) => void,
   ): () => void;
-}
-
-// Placeholder components — swap out for B's real imports
-function VerifyBadge({ status }: { status: PeerKeyStatus }) {
-  const palette: Record<PeerKeyStatus, { bg: string; fg: string; label: string }> = {
-    verified: { bg: "#e6f4ea", fg: "#137333", label: "Verified" },
-    unverified: { bg: "#fef7e0", fg: "#b06000", label: "Unverified key" },
-    "key-changed": { bg: "#fce8e6", fg: "#c5221f", label: "Key changed" },
-  };
-  const { bg, fg, label } = palette[status];
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        padding: "2px 10px",
-        borderRadius: 999,
-        fontSize: 12,
-        fontWeight: 600,
-        backgroundColor: bg,
-        color: fg,
-      }}
-    >
-      {label}
-    </span>
-  );
-}
-
-function KeyChangeWarning({
-  peerId,
-  onOpenVerify,
-}: {
-  peerId: string;
-  onOpenVerify?: () => void;
-}) {
-  return (
-    <div
-      role="alert"
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 12,
-        padding: "10px 14px",
-        backgroundColor: "#fce8e6",
-        borderBottom: "1px solid #f5c2c0",
-        color: "#a50e0e",
-        fontSize: 13,
-      }}
-    >
-      <span>
-        <strong>Security warning:</strong> {peerId}&apos;s identity key changed.
-        Verification has been cleared and messaging is paused until you re-verify
-        the fingerprint out of band.
-      </span>
-      {onOpenVerify && (
-        <button type="button" onClick={onOpenVerify} style={styles.secondaryBtn}>
-          Verify key
-        </button>
-      )}
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ *
@@ -339,7 +269,7 @@ export function Chat({
 
       {/* Key-change banner (fail-closed) */}
       {peerKeyStatus === "key-changed" && (
-        <KeyChangeWarning peerId={peerId} onOpenVerify={onOpenVerify} />
+        <KeyChangeWarning kind="key-changed" peerName={peerId} onReverify={onOpenVerify} />
       )}
 
       {/* Decryption / verification / send / handshake error banner */}
