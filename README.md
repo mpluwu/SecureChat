@@ -5,7 +5,6 @@ Authenticated, end-to-end encrypted one-to-one messaging – Applied Cryptograph
 Messages are encrypted in the sender's browser and decrypted in the recipient's browser.
 The server stores accounts, public keys and ciphertext only; it never sees plaintext or private keys.
 
-> 🚧 Draft skeleton – nothing is implemented yet.
 
 ## Team and responsibilities
 
@@ -20,7 +19,7 @@ Each person only edits their own files. Shared files are changed only after tell
 - **Experiments:** 01 normal operation (end-to-end), 05 unauthorized access, 06 server inspection
 - **Report:** §1 Overview & threat model, §2 Architecture, §7 Harvest now, decrypt later
 
-### B – Identity keys and handshake · Member: TODO
+### B – Identity keys and handshake · Member: Yusuf Selim Berber
 
 - **Code:** `crypto-core/src/encoding.ts` (first!), `identity.ts`, `transcript.ts`, `handshake.ts` + their tests,
   `client/src/components/*`, handshake part of `client/src/session/SessionManager.ts`
