@@ -198,7 +198,8 @@ export class SessionManager {
   }
 
   private async onIdentityKeyChanged(username: string): Promise<void> {
-    if (username === this.opts.selfId || !this.peers.knownKey(username)) return; // nothing shown or verified yet
+    // Only peers the user has opened matter (also if they had no key at that time).
+    if (username === this.opts.selfId || !this.lastFetch.has(username)) return;
     try {
       await this.loadPeer(username);
     } catch {

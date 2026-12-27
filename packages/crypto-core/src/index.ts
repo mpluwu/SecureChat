@@ -11,3 +11,5 @@ export * from "./handshake.ts";
 // C – ratchet and packets
 export * from "./kdf.ts";
 export * from "./ratchet.ts";
+// packet.ts has its own PacketHeader type, so only the names the client needs are exported.
+export { HEADER_LEN, decodePacket, encodeHeader as encodePacketHeader } from "./packet.ts";
