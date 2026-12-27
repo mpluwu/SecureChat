@@ -284,6 +284,7 @@ function rawToString(raw: unknown): string {
 }
 
 function decodeBase64(value: string): Buffer | undefined {
+  if (typeof value !== "string") return undefined;
   if (value.length === 0 || value.length % 4 !== 0) return undefined;
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return undefined;
   const decoded = Buffer.from(value, "base64");

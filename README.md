@@ -11,7 +11,7 @@ The server stores accounts, public keys and ciphertext only; it never sees plain
 
 Each person only edits their own files. Shared files are changed only after telling the others.
 
-### A – Server, account security, end-to-end integration · Member: TODO
+### A – Server, account security, end-to-end integration · Member: Omar Badanjake 150250938
 
 - **Code:** `packages/server/**`, `packages/protocol/src/api.ts`, `client/src/api/`, `client/src/ws/`,
   `client/src/pages/Login.tsx`, `Register.tsx`, `Users.tsx`, `client/src/App.tsx`
