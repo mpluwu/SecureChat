@@ -28,7 +28,7 @@ Each person only edits their own files. Shared files are changed only after tell
 - **Experiments:** 04 key substitution
 - **Report:** §3 Cryptographic methods, §4 Protocol & key management (identity → handshake → key derivation)
 
-### C – Double Ratchet and message protection · Member: TODO
+### C – Double Ratchet and message protection · Member: sara
 
 - **Code:** `crypto-core/src/kdf.ts`, `ratchet.ts`, `packet.ts` + their tests,
   `client/src/pages/Chat.tsx`, messaging part of `client/src/session/SessionManager.ts`
