@@ -90,7 +90,7 @@ export const registerUserRoutes: FastifyPluginAsync = async (app) => {
         SELECT u.username, k.public_key
         FROM users u
         LEFT JOIN identity_keys k ON k.user_id = u.id
-        WHERE u.username = ?
+        WHERE u.username = ? COLLATE NOCASE
       `).get(request.params.username) as
         | { username: string; public_key: Buffer | null }
         | undefined;

@@ -2,7 +2,11 @@
 import { useState } from "react";
 import { ApiError, login } from "../api/client.ts";
 
-export function Login() {
+export interface LoginProps {
+  onAuthenticated?: (username: string) => void | Promise<void>;
+}
+
+export function Login({ onAuthenticated }: LoginProps = {}) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -13,9 +17,7 @@ export function Login() {
     try {
       const response = await login({ username, password });
       setMessage(`Logged in as ${response.user.username}`);
-      window.dispatchEvent(new CustomEvent("securechat:authenticated", {
-        detail: response.user,
-      }));
+      await onAuthenticated?.(response.user.username);
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "Login failed");
     }

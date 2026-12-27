@@ -18,6 +18,7 @@ import { config } from "../config.ts";
 import { getDatabase } from "../db/index.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { hashSessionToken, requireSession } from "../middleware/session.ts";
+import { disconnectSessionConnections } from "../ws/relay.ts";
 
 function isValidUsername(username: string): boolean {
   return username.length >= 3 && username.length <= 32
@@ -109,10 +110,10 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const user = getDatabase().prepare(`
-        SELECT id, password_hash
+        SELECT id, username, password_hash
         FROM users
-        WHERE username = ?
-      `).get(username) as { id: number; password_hash: string } | undefined;
+        WHERE username = ? COLLATE NOCASE
+      `).get(username) as { id: number; username: string; password_hash: string } | undefined;
 
       const valid = user
         ? await verifyPassword(user.password_hash, password)
@@ -125,7 +126,7 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const response: LoginResponse = {
-        user: { username },
+        user: { username: user.username },
       };
       await createSession(reply, user.id);
       return reply.send(response);
@@ -138,9 +139,11 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
     async (request, reply) => {
       const token = request.cookies[config.sessionCookie.name];
       if (token) {
+        const sessionId = hashSessionToken(token);
         getDatabase().prepare(
           "DELETE FROM sessions WHERE id = ?",
-        ).run(hashSessionToken(token));
+        ).run(sessionId);
+        disconnectSessionConnections(sessionId);
       }
       reply.clearCookie(config.sessionCookie.name, {
         path: "/",

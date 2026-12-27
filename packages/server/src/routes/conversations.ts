@@ -27,7 +27,7 @@ export const registerConversationRoutes: FastifyPluginAsync = async (app) => {
           error: { code: "validation_error", message: "username is required" },
         });
       }
-      if (username === request.authenticatedUser!.username) {
+      if (username.toLowerCase() === request.authenticatedUser!.username.toLowerCase()) {
         return reply.code(400).send({
           error: { code: "validation_error", message: "Cannot create a conversation with yourself" },
         });
@@ -36,7 +36,7 @@ export const registerConversationRoutes: FastifyPluginAsync = async (app) => {
       const peer = getDatabase().prepare(`
         SELECT id, username
         FROM users
-        WHERE username = ?
+        WHERE username = ? COLLATE NOCASE
       `).get(username) as { id: number; username: string } | undefined;
 
       if (!peer) {

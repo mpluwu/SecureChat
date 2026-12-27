@@ -29,6 +29,37 @@ export class SecureChatSocket {
     return this.socket.readyState;
   }
 
+  waitUntilOpen(): Promise<void> {
+    if (this.socket.readyState === WebSocket.OPEN) return Promise.resolve();
+    if (this.socket.readyState !== WebSocket.CONNECTING) {
+      return Promise.reject(new Error("WebSocket is not connecting"));
+    }
+
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        this.socket.removeEventListener("open", handleOpen);
+        this.socket.removeEventListener("error", handleError);
+        this.socket.removeEventListener("close", handleClose);
+      };
+      const handleOpen = () => {
+        cleanup();
+        resolve();
+      };
+      const handleError = () => {
+        cleanup();
+        reject(new Error("WebSocket connection failed"));
+      };
+      const handleClose = () => {
+        cleanup();
+        reject(new Error("WebSocket closed before connecting"));
+      };
+
+      this.socket.addEventListener("open", handleOpen, { once: true });
+      this.socket.addEventListener("error", handleError, { once: true });
+      this.socket.addEventListener("close", handleClose, { once: true });
+    });
+  }
+
   onMessage(listener: SocketListener): void {
     this.socket.addEventListener("message", (event) => {
       try {

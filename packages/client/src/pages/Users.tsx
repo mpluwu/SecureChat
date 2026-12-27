@@ -4,9 +4,10 @@ import { ApiError, createConversation, listUsers, logout } from "../api/client.t
 
 export interface UsersProps {
   onSelectConversation?: (conversationId: string, peer: string) => void;
+  onLogout?: () => Promise<void>;
 }
 
-export function Users({ onSelectConversation }: UsersProps = {}) {
+export function Users({ onSelectConversation, onLogout }: UsersProps = {}) {
   const [users, setUsers] = useState<Array<{ username: string; online: boolean }>>([]);
   const [message, setMessage] = useState("");
 
@@ -28,7 +29,8 @@ export function Users({ onSelectConversation }: UsersProps = {}) {
 
   async function signOut() {
     try {
-      await logout();
+      if (onLogout) await onLogout();
+      else await logout();
       setMessage("Logged out");
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "Logout failed");

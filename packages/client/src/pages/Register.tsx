@@ -2,7 +2,11 @@
 import { useState } from "react";
 import { ApiError, register } from "../api/client.ts";
 
-export function Register() {
+export interface RegisterProps {
+  onAuthenticated?: (username: string) => void | Promise<void>;
+}
+
+export function Register({ onAuthenticated }: RegisterProps = {}) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -11,8 +15,9 @@ export function Register() {
     event.preventDefault();
     setMessage("");
     try {
-      await register({ username, password });
+      const response = await register({ username, password });
       setMessage("Account created");
+      await onAuthenticated?.(response.user.username);
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "Registration failed");
     }

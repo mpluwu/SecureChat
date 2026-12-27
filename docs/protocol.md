@@ -33,6 +33,7 @@ Notation: `||` = concatenation, `enc[a, b, …]` = length-prefixed encoding (§0
 | GET    | `/api/conversations/:id/messages`    | session + member | Encrypted records                            |
 
 Types: `packages/protocol/src/api.ts`. The sender is always derived from the session.
+Usernames are unique and compared case-insensitively; responses use the registered spelling.
 
 ## 2. WebSocket messages (owner: A)
 

@@ -4,10 +4,13 @@
 
 CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY,
-  username      TEXT    NOT NULL UNIQUE,
+  username      TEXT    NOT NULL COLLATE NOCASE,
   password_hash TEXT    NOT NULL,           -- Argon2id encoded string (includes salt + params)
   created_at    INTEGER NOT NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_nocase_idx
+  ON users(username COLLATE NOCASE);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id         TEXT    PRIMARY KEY,           -- SHA-256 hash of the random session token

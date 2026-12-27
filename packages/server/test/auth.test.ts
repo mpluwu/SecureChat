@@ -1,9 +1,26 @@
-import Fastify from "fastify";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { registerAuthRoutes } from "../src/auth/routes.ts";
+import { buildApp } from "../src/app.ts";
 import { closeDatabase, getDatabase, openDatabase } from "../src/db/index.ts";
 import { hashSessionToken } from "../src/middleware/session.ts";
 import { config } from "../src/config.ts";
+import { isUsernameOnline } from "../src/ws/relay.ts";
+
+interface TestWebSocket {
+  readyState: number;
+  once(event: "open", listener: () => void): this;
+  once(event: "error", listener: (error: Error) => void): this;
+  once(event: "close", listener: () => void): this;
+  send(data: string): void;
+  close(): void;
+  terminate(): void;
+}
+
+interface TestWebSocketConstructor {
+  new (url: string, options: { headers: Record<string, string> }): TestWebSocket;
+}
+
+const WebSocket = createRequire(import.meta.url)("ws") as TestWebSocketConstructor;
 
 function cookieHeader(setCookie: string | string[] | undefined): string {
   const value = Array.isArray(setCookie) ? setCookie[0] : setCookie;
@@ -12,10 +29,7 @@ function cookieHeader(setCookie: string | string[] | undefined): string {
 
 async function buildAuthApp() {
   openDatabase(":memory:");
-  const app = Fastify({ logger: false });
-  await app.register(registerAuthRoutes);
-  await app.ready();
-  return app;
+  return buildApp();
 }
 
 describe("authentication", () => {
@@ -56,7 +70,7 @@ describe("authentication", () => {
     const duplicate = await app.inject({
       method: "POST",
       url: "/api/register",
-      payload,
+      payload: { ...payload, username: "ALICE" },
     });
 
     expect(duplicate.statusCode).toBe(409);
@@ -76,10 +90,11 @@ describe("authentication", () => {
     const login = await app.inject({
       method: "POST",
       url: "/api/login",
-      payload: { username: "alice", password: "correct horse battery" },
+      payload: { username: "ALICE", password: "correct horse battery" },
     });
 
     expect(login.statusCode).toBe(200);
+    expect(login.json()).toEqual({ user: { username: "alice" } });
     const cookie = cookieHeader(login.headers["set-cookie"]);
     expect(cookie).toContain(`${config.sessionCookie.name}=`);
 
@@ -141,6 +156,63 @@ describe("authentication", () => {
       headers: { cookie },
     });
     expect(me.statusCode).toBe(401);
+
+    await app.close();
+  });
+
+  it("logout closes only WebSockets authenticated by that session", async () => {
+    const app = await buildAuthApp();
+    const registration = await app.inject({
+      method: "POST",
+      url: "/api/register",
+      payload: { username: "alice", password: "correct horse battery" },
+    });
+    const originalCookie = cookieHeader(registration.headers["set-cookie"]);
+    const secondLogin = await app.inject({
+      method: "POST",
+      url: "/api/login",
+      payload: { username: "alice", password: "correct horse battery" },
+    });
+    const secondCookie = cookieHeader(secondLogin.headers["set-cookie"]);
+
+    const address = (await app.listen({ port: 0, host: "127.0.0.1" }))
+      .replace(/^http/, "ws");
+    const originalSocket = await connectSocket(address, originalCookie);
+    const secondSocket = await connectSocket(address, secondCookie);
+    const secondSocketClosed = new Promise<void>((resolve) => {
+      secondSocket.once("close", () => resolve());
+    });
+
+    const logout = await app.inject({
+      method: "POST",
+      url: "/api/logout",
+      headers: { cookie: secondCookie },
+    });
+
+    async function connectSocket(address: string, cookie: string): Promise<TestWebSocket> {
+      const socket = new WebSocket(`${address}/ws`, { headers: { cookie } });
+      await new Promise<void>((resolve, reject) => {
+        socket.once("open", resolve);
+        socket.once("error", reject);
+      });
+      return socket;
+    }
+    expect(logout.statusCode).toBe(200);
+    await secondSocketClosed;
+    expect(secondSocket.readyState).toBe(3);
+    expect(originalSocket.readyState).toBe(1);
+    expect(isUsernameOnline("alice")).toBe(true);
+
+    const originalSocketClosed = new Promise<void>((resolve) => {
+      originalSocket.once("close", () => resolve());
+    });
+    await app.inject({
+      method: "POST",
+      url: "/api/logout",
+      headers: { cookie: originalCookie },
+    });
+    await originalSocketClosed;
+    expect(isUsernameOnline("alice")).toBe(false);
 
     await app.close();
   });
