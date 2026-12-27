@@ -89,8 +89,15 @@ async function handleMessage(
     || !("type" in message)
     || !["handshake_init", "handshake_response", "handshake_finish", "chat_message"].includes(message.type)
     || typeof message.conversationId !== "string"
+    || typeof message.payload !== "object"
+    || message.payload === null
   ) {
     sendError(socket, "invalid_message", "Unsupported or malformed message");
+    return;
+  }
+
+  if (!validPayload(message)) {
+    sendError(socket, "invalid_message", "Malformed WebSocket payload");
     return;
   }
 
@@ -113,6 +120,17 @@ async function handleMessage(
     ? conversation.user_b
     : conversation.user_a;
 
+  if (
+    message.type === "handshake_init"
+    && (
+      message.payload.initiatorId !== from
+      || message.payload.responderId !== peer
+    )
+  ) {
+    sendError(socket, "invalid_message", "Handshake identities do not match the conversation");
+    return;
+  }
+
   if (message.type === "chat_message") {
     const header = message.payload?.header;
     if (
@@ -130,10 +148,8 @@ async function handleMessage(
       return;
     }
 
-    let ciphertext: Buffer;
-    try {
-      ciphertext = Buffer.from(message.payload.ciphertext, "base64");
-    } catch {
+    const ciphertext = decodeBase64(message.payload.ciphertext);
+    if (!ciphertext) {
       sendError(socket, "invalid_message", "ciphertext is invalid base64");
       return;
     }
@@ -167,6 +183,42 @@ async function handleMessage(
       if (peerSocket.readyState === OPEN) {
         peerSocket.send(JSON.stringify(relayed));
       }
+
+      function validPayload(message: ClientToServer): boolean {
+        switch (message.type) {
+          case "handshake_init": {
+            const payload = message.payload;
+            return typeof payload.version === "string"
+              && typeof payload.algorithms === "object"
+              && payload.algorithms !== null
+              && typeof payload.sessionId === "string"
+              && typeof payload.initiatorId === "string"
+              && typeof payload.responderId === "string"
+              && typeof payload.initiatorEphemeralPublicKey === "string"
+              && typeof payload.initiatorNonce === "string";
+          }
+          case "handshake_response": {
+            const payload = message.payload;
+            return typeof payload.sessionId === "string"
+              && typeof payload.responderEphemeralPublicKey === "string"
+              && typeof payload.responderNonce === "string"
+              && typeof payload.responderSignature === "string"
+              && typeof payload.responderConfirmation === "string";
+          }
+          case "handshake_finish": {
+            const payload = message.payload;
+            return typeof payload.sessionId === "string"
+              && typeof payload.initiatorSignature === "string"
+              && typeof payload.initiatorConfirmation === "string";
+          }
+          case "chat_message": {
+            const payload = message.payload;
+            return typeof payload.header === "object"
+              && payload.header !== null
+              && typeof payload.ciphertext === "string";
+          }
+        }
+      }
     }
   }
 }
@@ -178,6 +230,42 @@ function sendError(socket: RelaySocket, code: string, message: string): void {
   }
 }
 
+function validPayload(message: ClientToServer): boolean {
+  switch (message.type) {
+    case "handshake_init":
+      return typeof message.payload.version === "string"
+        && typeof message.payload.algorithms === "object"
+        && message.payload.algorithms !== null
+        && decodeBase64(message.payload.sessionId) !== undefined
+        && typeof message.payload.initiatorId === "string"
+        && typeof message.payload.responderId === "string"
+        && decodeBase64(message.payload.initiatorEphemeralPublicKey) !== undefined
+        && decodeBase64(message.payload.initiatorNonce) !== undefined;
+    case "handshake_response":
+      return decodeBase64(message.payload.sessionId) !== undefined
+        && decodeBase64(message.payload.responderEphemeralPublicKey) !== undefined
+        && decodeBase64(message.payload.responderNonce) !== undefined
+        && decodeBase64(message.payload.responderSignature) !== undefined
+        && decodeBase64(message.payload.responderConfirmation) !== undefined;
+    case "handshake_finish":
+      return decodeBase64(message.payload.sessionId) !== undefined
+        && decodeBase64(message.payload.initiatorSignature) !== undefined
+        && decodeBase64(message.payload.initiatorConfirmation) !== undefined;
+    case "chat_message":
+      return typeof message.payload.header === "object"
+        && message.payload.header !== null
+        && typeof message.payload.header.version === "string"
+        && typeof message.payload.header.conversationId === "string"
+        && decodeBase64(message.payload.header.sessionId) !== undefined
+        && typeof message.payload.header.senderId === "string"
+        && typeof message.payload.header.receiverId === "string"
+        && decodeBase64(message.payload.header.ratchetPublicKey) !== undefined
+        && typeof message.payload.header.previousChainLength === "number"
+        && typeof message.payload.header.messageNumber === "number"
+        && decodeBase64(message.payload.ciphertext) !== undefined;
+  }
+}
+
 function rawToString(raw: unknown): string {
   if (Buffer.isBuffer(raw)) return raw.toString("utf8");
   if (raw instanceof ArrayBuffer) return Buffer.from(raw).toString("utf8");
@@ -185,4 +273,11 @@ function rawToString(raw: unknown): string {
     return Buffer.concat(raw as Buffer[]).toString("utf8");
   }
   return String(raw);
+}
+
+function decodeBase64(value: string): Buffer | undefined {
+  if (value.length === 0 || value.length % 4 !== 0) return undefined;
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return undefined;
+  const decoded = Buffer.from(value, "base64");
+  return decoded.toString("base64") === value ? decoded : undefined;
 }

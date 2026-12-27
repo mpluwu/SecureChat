@@ -13,6 +13,14 @@ import { getDatabase } from "../db/index.ts";
 import { requireSession } from "../middleware/session.ts";
 import { broadcastIdentityKeyChanged, isUsernameOnline } from "../ws/relay.ts";
 
+function decodeBase64(value: string): Buffer | undefined {
+  if (value.length === 0 || value.length % 4 !== 0) return undefined;
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return undefined;
+  const decoded = Buffer.from(value, "base64");
+  if (decoded.toString("base64") !== value) return undefined;
+  return decoded;
+}
+
 export const registerUserRoutes: FastifyPluginAsync = async (app) => {
   app.get(
     "/api/users",
@@ -47,10 +55,8 @@ export const registerUserRoutes: FastifyPluginAsync = async (app) => {
         });
       }
 
-      let publicKey: Buffer;
-      try {
-        publicKey = Buffer.from(identityPublicKey, "base64");
-      } catch {
+      const publicKey = decodeBase64(identityPublicKey);
+      if (!publicKey) {
         return reply.code(400).send({
           error: { code: "validation_error", message: "identityPublicKey is invalid base64" },
         });

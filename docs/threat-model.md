@@ -11,7 +11,9 @@
 
 - Client code and cryptographic libraries are trusted.
 - Users compare fingerprints over an independent, authentic channel.
-- TODO: anything else we assume (e.g. browser not compromised at the time of use).
+- The browser and the operating system are not compromised while plaintext or cryptographic state is in use.
+- Server and network infrastructure are not trusted to preserve confidentiality or authenticity.
+- Time and random-number generation available to the clients are reliable.
 
 ## Out of scope / limitations
 
